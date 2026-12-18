@@ -1,0 +1,10 @@
+services:
+  web:
+    build: .
+    ports: ["5000:5000"]
+    environment:
+      ADMIN_KEY: ${ADMIN_KEY:-admin123}
+    volumes: ["eventdata:/data"]
+    restart: unless-stopped
+volumes:
+  eventdata:

@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CampusConnect Events</title><style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 "Trebuchet MS",system-ui,sans-serif;background:#f3f0ff;color:#241a52}
+header{background:#3d2a9c;color:#fff;padding:22px 5% 16px;border-bottom:8px solid #ff5d8f}h1{margin:0}main{padding:18px 5%}
+button{font:inherit;cursor:pointer;border:0;border-radius:20px;padding:8px 16px;margin:4px 4px 4px 0;background:#3d2a9c;color:#fff}nav button.on{background:#ffc93c;color:#241a52}
+input,select{font:inherit;padding:8px;border:1px solid #bbb;border-radius:8px;margin:4px;max-width:100%}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:14px}.card{background:#fff;border-radius:14px;padding:16px;margin-bottom:14px;border-top:7px solid #3d2a9c;overflow-x:auto}
+.Technical{border-color:#0ea5e9}.Cultural{border-color:#ff5d8f}.Sports{border-color:#16a34a}.Workshop{border-color:#f59e0b}
+.bar{height:12px;background:#e4e0f5;border-radius:6px}.bar i{display:block;height:100%;border-radius:6px;background:#ff5d8f}
+section{display:none}section.on{display:block}td,th{padding:6px 10px;text-align:left;border-bottom:1px solid #eee}
+#msg{position:fixed;bottom:16px;right:16px;background:#241a52;color:#fff;padding:12px 18px;border-radius:10px;display:none}
+</style></head><body>
+<header><h1>🎓 CampusConnect Events</h1><p>Find an event, register once, stay updated.</p>
+<nav><button>📊 Dashboard</button><button>🎟️ Events</button><button>🛠️ Organiser</button></nav></header><main>
+<section><div class="grid" id="kpis"></div><div class="card"><h3>Seats filled</h3><div id="chart"></div></div><div class="card"><h3>📢 Announcements</h3><div id="news"></div></div></section>
+<section><input id="search" placeholder="Search events"><select id="cat"><option value="">All categories</option></select><div class="grid" id="list"></div>
+<div class="card" id="regbox" hidden><h3 id="regtitle"></h3><input id="name" placeholder="Full name"><input id="usn" placeholder="USN"><input id="email" placeholder="Email"><button id="submit">Register</button></div></section>
+<section><div class="card"><input id="key" type="password" placeholder="Admin key"></div>
+<div class="card"><h3>Create event</h3><input id="title" placeholder="Title"><select id="category"></select><input id="day" type="date"><input id="venue" placeholder="Venue"><input id="capacity" type="number" min="1" placeholder="Capacity"><button id="create">Create event</button></div>
+<div class="card"><h3>Post announcement</h3><input id="message" placeholder="Message to students" size="40"><button id="post">Post</button></div>
+<div class="card"><h3>Participants</h3><select id="pick"></select><button id="load">Show</button><button id="export">Download CSV</button><button id="remove">Delete event</button><table id="people"></table></div></section>
+</main><div id="msg" role="status"></div><script>
+const $=id=>document.getElementById(id),cats=["Technical","Cultural","Sports","Workshop"];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+let E=[],chosen=0;
+function toast(t){$("msg").textContent=t;$("msg").style.display="block";setTimeout(()=>$("msg").style.display="none",3000)}
+async function api(url,method="GET",data){const r=await fetch(url,{method,headers:{"Content-Type":"application/json","X-Admin-Key":$("key").value},body:data&&JSON.stringify(data)});
+if(!r.ok){const e=await r.json().catch(()=>({}));toast(e.error||"Something went wrong");throw e}return r}
+const get=async u=>(await api(u)).json();
+const S=document.querySelectorAll("section"),N=document.querySelectorAll("nav button");
+function show(n){S.forEach((s,i)=>s.classList.toggle("on",i==n));N.forEach((b,i)=>b.classList.toggle("on",i==n))}
+N.forEach((b,i)=>b.onclick=()=>show(i));
+cats.forEach(c=>{$("cat").add(new Option(c));$("category").add(new Option(c))});
+const sum=k=>E.reduce((s,e)=>s+e[k],0);
+function list(){const s=$("search").value.toLowerCase(),c=$("cat").value;
+$("list").innerHTML=E.filter(e=>e.title.toLowerCase().includes(s)&&(!c||e.category==c)).map(e=>`<div class="card ${esc(e.category)}"><h3>${esc(e.title)}</h3><p>${esc(e.category)}<br>📅 ${e.day}<br>📍 ${esc(e.venue)}<br>${e.capacity-e.registered} seats left</p><button data-id="${e.id}" ${e.registered>=e.capacity?"disabled":""}>${e.registered>=e.capacity?"Full":"Register"}</button></div>`).join("")||"<p>No events match your search.</p>"}
+async function load(){E=await get("/api/events");
+$("kpis").innerHTML=[["Events",E.length],["Registrations",sum("registered")],["Seats left",sum("capacity")-sum("registered")],["Attended",sum("attended")]].map(k=>`<div class="card">${k[0]}<h2>${k[1]}</h2></div>`).join("");
+$("chart").innerHTML=E.map(e=>`<p>${esc(e.title)}: ${e.registered} of ${e.capacity}</p><div class="bar"><i style="width:${e.registered/e.capacity*100}%"></i></div>`).join("");
+const v=$("pick").value;$("pick").innerHTML=E.map(e=>`<option value="${e.id}">${esc(e.title)}</option>`).join("");if(E.some(e=>e.id==v))$("pick").value=v;
+$("news").innerHTML=(await get("/api/news")).map(n=>`<p><b>${n.day}</b> ${esc(n.message)}</p>`).join("")||"<p>No announcements yet.</p>";list()}
+$("search").oninput=$("cat").onchange=list;
+$("list").onclick=e=>{if(!e.target.dataset.id)return;chosen=+e.target.dataset.id;$("regtitle").textContent="Register for "+E.find(x=>x.id==chosen).title;$("regbox").hidden=false;$("name").focus()};
+const vals=ids=>Object.fromEntries(ids.map(i=>[i,$(i).value]));
+const send=async(url,ids,done)=>{await api(url,"POST",vals(ids));ids.forEach(i=>i!="category"&&($(i).value=""));toast(done);load()};
+$("submit").onclick=()=>send(`/api/events/${chosen}/register`,["name","usn","email"],"You are registered");
+$("create").onclick=()=>send("/api/events",["title","category","day","venue","capacity"],"Event created");
+$("post").onclick=()=>send("/api/news",["message"],"Announcement posted");
+async function people(){const p=await get(`/api/events/${$("pick").value}/participants`);
+$("people").innerHTML="<tr><th>Name</th><th>USN</th><th>Email</th><th>Attendance</th></tr>"+p.map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.usn)}</td><td>${esc(r.email)}</td><td><button data-id="${r.id}">${r.attended?"Present ✅":"Mark present"}</button></td></tr>`).join("")}
+$("load").onclick=people;$("pick").onchange=()=>$("people").innerHTML="";
+$("people").onclick=async e=>{if(e.target.dataset.id){await api(`/api/regs/${e.target.dataset.id}/attend`,"POST");await people();load()}};
+$("export").onclick=async()=>{const b=await(await api(`/api/events/${$("pick").value}/participants?format=csv`)).blob(),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="participants.csv";a.click()};
+$("remove").onclick=async e=>{const b=e.target;if(b.textContent!="Confirm delete"){b.textContent="Confirm delete";setTimeout(()=>b.textContent="Delete event",3000);return}await api(`/api/events/${$("pick").value}`,"DELETE");b.textContent="Delete event";$("people").innerHTML="";load()};
+show(0);load();
+</script></body></html>
